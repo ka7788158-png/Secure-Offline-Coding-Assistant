@@ -1,0 +1,1459 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>OfflineAI Studio — Secure Local Coding &amp; Reasoning Assistant</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'ui-sans-serif', 'system-ui', '-apple-system', 'BlinkMacSystemFont', 'Segoe UI', 'sans-serif'],
+            mono: ['JetBrains Mono', 'ui-monospace', 'SFMono-Regular', 'Menlo', 'Monaco', 'Consolas', 'monospace']
+          },
+          colors: {
+            sidebar: '#0B0D12',
+            canvas: '#11141C',
+            surface: '#171B26',
+            elevated: '#1E2433',
+            hairline: 'rgba(148, 163, 184, 0.14)'
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    :root { color-scheme: dark; }
+    * { box-sizing: border-box; }
+    body {
+      background-color: #11141C;
+      color: #E2E8F0;
+      font-family: 'Inter', ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+      overflow: hidden;
+    }
+    /* Custom thin scrollbars */
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: rgba(148, 163, 184, 0.22); border-radius: 9999px; }
+    ::-webkit-scrollbar-thumb:hover { background: rgba(148, 163, 184, 0.38); }
+
+    .nav-item-active {
+      background: rgba(16, 185, 129, 0.12);
+      color: #A7F3D0;
+      border-color: rgba(16, 185, 129, 0.32);
+    }
+    .pill-active {
+      background: rgba(99, 102, 241, 0.20);
+      color: #C7D2FE;
+      border-color: rgba(129, 140, 248, 0.45);
+    }
+    .code-shell {
+      background: #0A0D14;
+      border: 1px solid rgba(148, 163, 184, 0.16);
+    }
+    .msg-appear {
+      animation: msgIn 0.22s ease-out forwards;
+    }
+    @keyframes msgIn {
+      from { opacity: 0; transform: translateY(6px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    .cursor-blink::after {
+      content: '▋';
+      color: #34D399;
+      margin-left: 2px;
+      animation: blink 0.85s steps(1) infinite;
+    }
+    @keyframes blink { 50% { opacity: 0; } }
+    .toast-in {
+      animation: toastSlide 0.22s ease-out forwards;
+    }
+    @keyframes toastSlide {
+      from { opacity: 0; transform: translateY(10px) scale(0.97); }
+      to { opacity: 1; transform: translateY(0) scale(1); }
+    }
+  </style>
+</head>
+<body class="h-screen w-screen overflow-hidden antialiased selection:bg-emerald-500/30 selection:text-emerald-100">
+
+  <div class="flex h-full w-full overflow-hidden">
+
+    <!-- Mobile Sidebar Overlay -->
+    <div id="sidebarOverlay" class="fixed inset-0 z-30 hidden bg-black/60 backdrop-blur-xs lg:hidden"></div>
+
+    <!-- Left Sidebar -->
+    <aside id="sidebar" class="fixed inset-y-0 left-0 z-40 flex w-72 -translate-x-full flex-col border-r border-hairline bg-sidebar transition-transform duration-200 lg:static lg:translate-x-0">
+      <!-- Brand -->
+      <div class="flex items-center justify-between px-4 py-3.5">
+        <div class="flex items-center gap-2.5">
+          <div class="flex h-8 w-8 items-center justify-center rounded-lg bg-gradient-to-br from-emerald-500 to-teal-600 shadow-lg shadow-emerald-500/20">
+            <i data-lucide="shield-check" class="h-4 w-4 text-white"></i>
+          </div>
+          <div class="leading-tight">
+            <div class="text-sm font-bold tracking-tight text-white">OfflineAI <span class="text-emerald-400">Studio</span></div>
+            <div class="text-[10px] text-slate-400">Private · Local-First</div>
+          </div>
+        </div>
+        <button id="closeSidebarBtn" type="button" aria-label="Close sidebar" class="rounded-lg p-1.5 text-slate-400 hover:bg-white/5 hover:text-white lg:hidden">
+          <i data-lucide="x" class="h-4 w-4"></i>
+        </button>
+      </div>
+
+      <!-- New Chat CTA -->
+      <div class="px-3 pb-3">
+        <button id="newChatBtn" type="button"
+                class="flex w-full items-center justify-between rounded-xl border border-hairline bg-surface px-3 py-2.5 text-sm font-medium text-slate-100 transition hover:border-emerald-500/40 hover:bg-elevated">
+          <span class="flex items-center gap-2">
+            <i data-lucide="square-pen" class="h-4 w-4 text-emerald-400"></i>
+            New Chat
+          </span>
+          <span class="rounded bg-white/5 px-1.5 py-0.5 font-mono text-[10px] text-slate-400">⌘K</span>
+        </button>
+      </div>
+
+      <!-- Primary Sections -->
+      <nav class="space-y-1 px-3 pb-3" aria-label="Workspace sections">
+        <div class="px-2 pb-1 text-[10px] font-semibold uppercase tracking-wider text-slate-500">Workspace</div>
+        <button type="button" data-view="chat" class="nav-btn nav-item-active flex w-full items-center gap-2.5 rounded-xl border border-transparent px-3 py-2 text-sm font-medium transition">
+          <i data-lucide="message-square-code" class="h-4 w-4"></i>
+          <span>Offline Chat</span>
+        </button>
+        <button type="button" data-view="device" class="nav-btn flex w-full items-center justify-between rounded-xl border border-transparent px-3 py-2 text-sm font-medium text-slate-300 transition hover:bg-white/5 hover:text-white">
+          <span class="flex items-center gap-2.5">
+            <i data-lucide="cpu" class="h-4 w-4"></i>
+            <span>Check My Device</span>
+          </span>
+          <span id="sidebarDeviceDot" class="h-2 w-2 rounded-full bg-emerald-400"></span>
+        </button>
+        <button type="button" data-view="models" class="nav-btn flex w-full items-center justify-between rounded-xl border border-transparent px-3 py-2 text-sm font-medium text-slate-300 transition hover:bg-white/5 hover:text-white">
+          <span class="flex items-center gap-2.5">
+            <i data-lucide="boxes" class="h-4 w-4"></i>
+            <span>Model Picker</span>
+          </span>
+          <span id="sidebarCompatCount" class="rounded-full bg-white/10 px-1.5 py-0.5 font-mono text-[10px] text-slate-300">10</span>
+        </button>
+      </nav>
+
+      <!-- Chat History -->
+      <div class="flex min-h-0 flex-1 flex-col border-t border-hairline px-3 pt-3">
+        <div class="mb-2 flex items-center justify-between px-2">
+          <span class="text-[10px] font-semibold uppercase tracking-wider text-slate-500">Recent Chats</span>
+          <button id="clearAllChatsBtn" type="button" class="text-[10px] text-slate-500 transition hover:text-rose-400">Clear</button>
+        </div>
+        <div id="chatHistoryList" class="flex-1 space-y-1 overflow-y-auto pb-3"></div>
+      </div>
+
+      <!-- My Device Summary Footer -->
+      <div class="border-t border-hairline p-3">
+        <button id="editSpecsFooterBtn" type="button"
+                class="w-full rounded-xl border border-hairline bg-surface/90 p-3 text-left transition hover:border-emerald-400/40 hover:bg-elevated">
+          <div class="flex items-center justify-between">
+            <span class="text-[10px] font-semibold uppercase tracking-wider text-slate-400">My Device Profile</span>
+            <span class="text-[10px] font-medium text-emerald-400">Edit →</span>
+          </div>
+          <div id="sidebarSpecsSummary" class="mt-1.5 truncate font-mono text-xs font-medium text-slate-200">16 GB RAM · 6 GB VRAM</div>
+          <div id="sidebarSpecsSub" class="mt-0.5 truncate text-[11px] text-slate-400">Windows · 25 GB free disk</div>
+        </button>
+      </div>
+    </aside>
+
+    <!-- Main Area -->
+    <div class="flex min-w-0 flex-1 flex-col overflow-hidden">
+
+      <!-- Top Bar -->
+      <header class="flex shrink-0 items-center justify-between gap-2 border-b border-hairline bg-canvas/90 px-3 py-2.5 backdrop-blur sm:px-5">
+        <div class="flex min-w-0 items-center gap-2">
+          <button id="openSidebarBtn" type="button" aria-label="Open sidebar" class="rounded-lg border border-hairline bg-surface p-2 text-slate-200 hover:bg-elevated lg:hidden">
+            <i data-lucide="menu" class="h-4 w-4"></i>
+          </button>
+
+          <!-- Model Selector Dropdown (Always Accessible) -->
+          <div class="relative">
+            <button id="modelDropdownBtn" type="button"
+                    class="flex items-center gap-2 rounded-xl border border-hairline bg-surface px-3 py-1.5 text-left transition hover:border-emerald-400/40 hover:bg-elevated">
+              <span id="topModelDot" class="h-2 w-2 shrink-0 rounded-full bg-emerald-400"></span>
+              <span id="topModelName" class="max-w-[160px] truncate text-xs font-semibold text-white sm:max-w-[260px] sm:text-sm">DeepSeek-Coder 1.3B</span>
+              <span id="topModelCat" class="hidden rounded-md bg-white/5 px-1.5 py-0.5 text-[10px] font-medium text-slate-300 sm:inline">Coding</span>
+              <i data-lucide="chevron-down" class="h-3.5 w-3.5 shrink-0 text-slate-400"></i>
+            </button>
+
+            <div id="modelDropdownMenu" class="absolute left-0 top-full z-50 mt-2 hidden w-80 max-w-[90vw] overflow-hidden rounded-2xl border border-hairline bg-surface shadow-2xl">
+              <div class="flex items-center justify-between border-b border-hairline px-3.5 py-2.5">
+                <span class="text-xs font-semibold text-white">Select Local Model</span>
+                <button type="button" id="dropdownGoPicker" class="text-[11px] font-medium text-emerald-400 hover:text-emerald-300">Compare all →</button>
+              </div>
+              <div id="dropdownModelList" class="max-h-72 overflow-y-auto p-1.5"></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="flex items-center gap-2">
+          <div class="hidden items-center gap-1.5 rounded-full border border-emerald-500/25 bg-emerald-500/10 px-2.5 py-1 text-[11px] font-medium text-emerald-300 sm:flex">
+            <i data-lucide="wifi-off" class="h-3 w-3"></i>
+            <span>Offline Preview Mode</span>
+          </div>
+          <a href="https://github.com/ka7788158-png/Secure-Offline-Coding-Assistant" target="_blank" rel="noopener noreferrer"
+             class="inline-flex items-center gap-1.5 rounded-lg border border-hairline bg-surface px-2.5 py-1.5 text-xs font-medium text-slate-200 transition hover:bg-elevated hover:text-white">
+            <i data-lucide="github" class="h-3.5 w-3.5"></i>
+            <span class="hidden sm:inline">GitHub</span>
+          </a>
+        </div>
+      </header>
+
+      <!-- VIEW 1: OFFLINE CHAT -->
+      <section id="view-chat" class="view-section flex min-h-0 flex-1 flex-col overflow-hidden">
+        <!-- Scrollable Messages -->
+        <div id="chatScrollArea" class="flex-1 overflow-y-auto px-4 py-6 sm:px-6">
+          <div class="mx-auto max-w-3xl">
+
+            <!-- Welcome Screen (shown when chat is empty) -->
+            <div id="welcomeState" class="py-8 text-center sm:py-14">
+              <div class="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-2xl border border-emerald-500/25 bg-gradient-to-br from-emerald-500/20 to-teal-500/10">
+                <i data-lucide="terminal" class="h-7 w-7 text-emerald-400"></i>
+              </div>
+              <h1 class="text-2xl font-bold tracking-tight text-white sm:text-3xl">Your private AI coding workstation</h1>
+              <p class="mx-auto mt-2 max-w-lg text-sm text-slate-400">
+                Ask coding or reasoning questions, attach a PDF to read locally, or switch models anytime.
+                <span class="text-slate-300">Currently selected:</span>
+                <span id="welcomeModelName" class="font-semibold text-emerald-300">DeepSeek-Coder 1.3B</span>.
+              </p>
+
+              <div class="mt-8 grid grid-cols-1 gap-2.5 text-left sm:grid-cols-2">
+                <button type="button" data-starter="Write a clean FastAPI endpoint in Python with Pydantic validation and error handling."
+                        class="starter-card group rounded-2xl border border-hairline bg-surface/80 p-4 transition hover:border-emerald-400/40 hover:bg-elevated">
+                  <div class="flex items-center justify-between">
+                    <span class="text-xs font-semibold text-emerald-400">Coding</span>
+                    <i data-lucide="arrow-up-right" class="h-3.5 w-3.5 text-slate-500 transition group-hover:text-emerald-400"></i>
+                  </div>
+                  <div class="mt-1.5 text-sm font-medium text-slate-200">Build a FastAPI endpoint with validation</div>
+                </button>
+                <button type="button" data-starter="Why does binary search run in O(log n) time? Walk through it step by step."
+                        class="starter-card group rounded-2xl border border-hairline bg-surface/80 p-4 transition hover:border-indigo-400/40 hover:bg-elevated">
+                  <div class="flex items-center justify-between">
+                    <span class="text-xs font-semibold text-indigo-400">Thinking</span>
+                    <i data-lucide="arrow-up-right" class="h-3.5 w-3.5 text-slate-500 transition group-hover:text-indigo-400"></i>
+                  </div>
+                  <div class="mt-1.5 text-sm font-medium text-slate-200">Explain O(log n) binary search step by step</div>
+                </button>
+                <button type="button" data-starter="Debug this Python bug: my loop skips items when calling list.remove() inside for x in items."
+                        class="starter-card group rounded-2xl border border-hairline bg-surface/80 p-4 transition hover:border-amber-400/40 hover:bg-elevated">
+                  <div class="flex items-center justify-between">
+                    <span class="text-xs font-semibold text-amber-400">Debugging</span>
+                    <i data-lucide="arrow-up-right" class="h-3.5 w-3.5 text-slate-500 transition group-hover:text-amber-400"></i>
+                  </div>
+                  <div class="mt-1.5 text-sm font-medium text-slate-200">Fix skipping items while mutating a Python list</div>
+                </button>
+                <button type="button" id="samplePdfStarter"
+                        class="group rounded-2xl border border-hairline bg-surface/80 p-4 text-left transition hover:border-pink-400/40 hover:bg-elevated">
+                  <div class="flex items-center justify-between">
+                    <span class="text-xs font-semibold text-pink-400">Local PDF RAG</span>
+                    <i data-lucide="file-text" class="h-3.5 w-3.5 text-slate-500 transition group-hover:text-pink-400"></i>
+                  </div>
+                  <div class="mt-1.5 text-sm font-medium text-slate-200">Attach sample PDF &amp; ask for a summary</div>
+                </button>
+              </div>
+            </div>
+
+            <!-- Messages Container -->
+            <div id="messagesContainer" class="space-y-6"></div>
+          </div>
+        </div>
+
+        <!-- Bottom Composer -->
+        <div class="shrink-0 border-t border-hairline bg-canvas/95 px-4 py-3 sm:px-6">
+          <div class="mx-auto max-w-3xl">
+            <!-- Attached PDF Preview Bar -->
+            <div id="pdfAttachmentBar" class="mb-2.5 hidden flex-wrap items-center gap-2">
+              <div class="inline-flex items-center gap-2.5 rounded-xl border border-pink-400/30 bg-pink-500/10 px-3 py-1.5 text-xs">
+                <i data-lucide="file-text" class="h-4 w-4 text-pink-300"></i>
+                <div>
+                  <span id="pdfFileName" class="font-semibold text-pink-100">document.pdf</span>
+                  <span id="pdfFileMeta" class="ml-1.5 font-mono text-[10px] text-pink-200/80">142 KB · Local RAG ready</span>
+                </div>
+                <button id="removePdfBtn" type="button" aria-label="Remove attached PDF" class="ml-1 rounded p-0.5 text-pink-200 hover:bg-white/10 hover:text-white">
+                  <i data-lucide="x" class="h-3.5 w-3.5"></i>
+                </button>
+              </div>
+            </div>
+
+            <!-- Input Box -->
+            <div class="flex items-end gap-2 rounded-2xl border border-hairline bg-surface p-2 shadow-lg transition focus-within:border-emerald-400/50 focus-within:ring-2 focus-within:ring-emerald-500/15">
+              <input id="pdfFileInput" type="file" accept=".pdf,application/pdf" class="hidden" />
+              <button id="attachPdfBtn" type="button" title="Attach a PDF to read locally"
+                      class="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-slate-300 transition hover:bg-white/10 hover:text-emerald-300">
+                <i data-lucide="paperclip" class="h-4 w-4"></i>
+              </button>
+
+              <textarea id="chatInput" rows="1" placeholder="Message OfflineAI or attach a PDF to read locally..."
+                        class="max-h-40 min-h-[36px] flex-1 resize-none bg-transparent py-1.5 text-sm leading-relaxed text-slate-100 placeholder-slate-500 outline-none"></textarea>
+
+              <button id="stopBtn" type="button" title="Stop generating"
+                      class="hidden h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-rose-500/20 text-rose-300 transition hover:bg-rose-500/30">
+                <i data-lucide="square" class="h-4 w-4"></i>
+              </button>
+
+              <button id="sendBtn" type="button" title="Send message"
+                      class="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-emerald-500 text-slate-950 transition hover:bg-emerald-400 disabled:cursor-not-allowed disabled:opacity-40">
+                <i data-lucide="arrow-up" class="h-4 w-4 stroke-[2.5]"></i>
+              </button>
+            </div>
+
+            <div class="mt-2 flex flex-wrap items-center justify-between gap-2 px-1 text-[11px] text-slate-500">
+              <span>Interactive browser preview — real local inference plugs into FastAPI / Ollama or Hugging Face locally.</span>
+              <button type="button" id="composerCheckDeviceBtn" class="font-medium text-emerald-400/90 hover:text-emerald-300">Check laptop specs →</button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- VIEW 2: CHECK MY DEVICE -->
+      <section id="view-device" class="view-section hidden flex-1 overflow-y-auto px-4 py-6 sm:px-6 sm:py-8">
+        <div class="mx-auto max-w-5xl space-y-8">
+          <div class="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+            <div>
+              <p class="text-xs font-semibold uppercase tracking-wider text-emerald-400">Hardware Suitability Checker</p>
+              <h2 class="mt-1 text-2xl font-bold tracking-tight text-white sm:text-3xl">Is your laptop ready for local AI?</h2>
+              <p class="mt-1.5 max-w-2xl text-sm text-slate-400">
+                Enter your RAM, GPU/VRAM, and free disk space below. Your profile automatically updates the compatibility badges inside the Model Picker and Chat dropdown.
+              </p>
+            </div>
+            <button type="button" id="deviceToModelsBtn"
+                    class="inline-flex shrink-0 items-center gap-2 rounded-xl bg-emerald-500 px-4 py-2 text-sm font-semibold text-slate-950 transition hover:bg-emerald-400">
+              <i data-lucide="boxes" class="h-4 w-4"></i>
+              See Matching Models
+            </button>
+          </div>
+
+          <div class="grid gap-6 lg:grid-cols-12">
+            <!-- Spec Input Controls -->
+            <div class="space-y-5 rounded-2xl border border-hairline bg-surface p-5 sm:p-6 lg:col-span-7">
+              <div>
+                <label class="mb-2 block text-xs font-semibold uppercase tracking-wider text-slate-400">Operating System</label>
+                <div class="grid grid-cols-3 gap-2">
+                  <button type="button" data-os="windows" class="os-select-btn pill-active rounded-xl border border-hairline bg-canvas px-3 py-2 text-xs font-semibold transition sm:text-sm">Windows</button>
+                  <button type="button" data-os="mac" class="os-select-btn rounded-xl border border-hairline bg-canvas px-3 py-2 text-xs font-semibold text-slate-300 transition hover:text-white sm:text-sm">macOS</button>
+                  <button type="button" data-os="linux" class="os-select-btn rounded-xl border border-hairline bg-canvas px-3 py-2 text-xs font-semibold text-slate-300 transition hover:text-white sm:text-sm">Linux</button>
+                </div>
+              </div>
+
+              <div>
+                <div class="mb-2 flex items-center justify-between">
+                  <label class="text-xs font-semibold uppercase tracking-wider text-slate-400">System RAM</label>
+                  <span id="ramValueLabel" class="font-mono text-sm font-bold text-emerald-300">16 GB</span>
+                </div>
+                <div class="grid grid-cols-3 gap-2 sm:grid-cols-6">
+                  <button type="button" data-ram="4" class="ram-btn rounded-lg border border-hairline bg-canvas py-2 font-mono text-xs font-semibold text-slate-300 transition hover:text-white">4 GB</button>
+                  <button type="button" data-ram="8" class="ram-btn rounded-lg border border-hairline bg-canvas py-2 font-mono text-xs font-semibold text-slate-300 transition hover:text-white">8 GB</button>
+                  <button type="button" data-ram="16" class="ram-btn pill-active rounded-lg border border-hairline bg-canvas py-2 font-mono text-xs font-semibold transition">16 GB</button>
+                  <button type="button" data-ram="24" class="ram-btn rounded-lg border border-hairline bg-canvas py-2 font-mono text-xs font-semibold text-slate-300 transition hover:text-white">24 GB</button>
+                  <button type="button" data-ram="32" class="ram-btn rounded-lg border border-hairline bg-canvas py-2 font-mono text-xs font-semibold text-slate-300 transition hover:text-white">32 GB</button>
+                  <button type="button" data-ram="64" class="ram-btn rounded-lg border border-hairline bg-canvas py-2 font-mono text-xs font-semibold text-slate-300 transition hover:text-white">64 GB</button>
+                </div>
+              </div>
+
+              <div>
+                <label for="gpuSelect" class="mb-2 block text-xs font-semibold uppercase tracking-wider text-slate-400">GPU / Dedicated VRAM</label>
+                <select id="gpuSelect" class="w-full rounded-xl border border-hairline bg-canvas px-3.5 py-2.5 text-sm text-slate-100 outline-none focus:border-emerald-400/60">
+                  <option value="0">No Dedicated GPU / Integrated Graphics (CPU mode)</option>
+                  <option value="4">4 GB VRAM (e.g., GTX 1650 / RTX 3050 Mobile)</option>
+                  <option value="6" selected>6 GB VRAM (e.g., RTX 3060 / 4050 Mobile)</option>
+                  <option value="8">8 GB VRAM (e.g., RTX 4060 / 3070)</option>
+                  <option value="12">12 GB VRAM (e.g., RTX 3060 12GB / 4070)</option>
+                  <option value="16">16 GB+ VRAM (e.g., RTX 4080 / 4090)</option>
+                  <option value="unified">Apple Silicon Unified Memory (M1 / M2 / M3 / M4)</option>
+                </select>
+              </div>
+
+              <div>
+                <div class="mb-2 flex items-center justify-between">
+                  <label for="diskSlider" class="text-xs font-semibold uppercase tracking-wider text-slate-400">Free Disk Space</label>
+                  <span id="diskValueLabel" class="font-mono text-sm font-bold text-indigo-300">25 GB free</span>
+                </div>
+                <input id="diskSlider" type="range" min="2" max="100" step="1" value="25"
+                       class="h-2 w-full cursor-pointer appearance-none rounded-full bg-canvas accent-emerald-400" />
+                <div class="mt-1 flex justify-between font-mono text-[10px] text-slate-500">
+                  <span>2 GB</span><span>25 GB</span><span>50 GB</span><span>100 GB</span>
+                </div>
+              </div>
+            </div>
+
+            <!-- Live Readiness Verdict Card -->
+            <div class="flex flex-col justify-between rounded-2xl border border-hairline bg-surface p-5 sm:p-6 lg:col-span-5">
+              <div>
+                <div id="readinessBadge" class="inline-flex items-center gap-1.5 rounded-full border border-emerald-400/30 bg-emerald-500/15 px-3 py-1 text-xs font-semibold text-emerald-300">
+                  <i data-lucide="check-circle-2" class="h-3.5 w-3.5"></i>
+                  Great for 7B Models
+                </div>
+                <h3 id="readinessTitle" class="mt-3 text-xl font-bold text-white">Sweet-spot laptop for local coding</h3>
+                <p id="readinessDesc" class="mt-2 text-sm leading-relaxed text-slate-300"></p>
+              </div>
+
+              <div class="mt-6 grid grid-cols-3 gap-2.5">
+                <div class="rounded-xl border border-emerald-500/20 bg-emerald-500/10 p-3 text-center">
+                  <div id="fitSmoothCount" class="font-mono text-2xl font-bold text-emerald-300">0</div>
+                  <div class="mt-0.5 text-[10px] font-medium text-emerald-200/80">Smooth</div>
+                </div>
+                <div class="rounded-xl border border-amber-500/20 bg-amber-500/10 p-3 text-center">
+                  <div id="fitTightCount" class="font-mono text-2xl font-bold text-amber-300">0</div>
+                  <div class="mt-0.5 text-[10px] font-medium text-amber-200/80">Tight / Slow</div>
+                </div>
+                <div class="rounded-xl border border-rose-500/20 bg-rose-500/10 p-3 text-center">
+                  <div id="fitHeavyCount" class="font-mono text-2xl font-bold text-rose-300">0</div>
+                  <div class="mt-0.5 text-[10px] font-medium text-rose-200/80">Too Heavy</div>
+                </div>
+              </div>
+
+              <div class="mt-5 rounded-xl border border-hairline bg-canvas/80 p-3 text-xs leading-relaxed text-slate-400">
+                <strong class="text-slate-200">Quick rule of thumb:</strong> Keep <span class="text-slate-200">RAM</span> ≥ model size × 2 for smooth chat, <span class="text-slate-200">VRAM</span> determines speed, and <span class="text-slate-200">Disk</span> holds the downloaded model weights.
+              </div>
+            </div>
+          </div>
+
+          <!-- OS-Specific Guide: How to Check Your Specs -->
+          <div class="rounded-2xl border border-hairline bg-surface p-5 sm:p-6">
+            <div class="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+              <div>
+                <h3 class="text-base font-bold text-white">How to check specs on your computer</h3>
+                <p class="text-xs text-slate-400">Follow the GUI steps or paste the quick command in your terminal.</p>
+              </div>
+              <div class="inline-flex rounded-xl border border-hairline bg-canvas p-1">
+                <button type="button" data-guide-os="windows" class="guide-os-tab pill-active rounded-lg border border-transparent px-3 py-1.5 text-xs font-semibold transition">Windows</button>
+                <button type="button" data-guide-os="mac" class="guide-os-tab rounded-lg border border-transparent px-3 py-1.5 text-xs font-semibold text-slate-400 transition hover:text-white">macOS</button>
+                <button type="button" data-guide-os="linux" class="guide-os-tab rounded-lg border border-transparent px-3 py-1.5 text-xs font-semibold text-slate-400 transition hover:text-white">Linux</button>
+              </div>
+            </div>
+
+            <div id="osGuideContent" class="grid gap-4 md:grid-cols-2"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- VIEW 3: SMART MODEL PICKER -->
+      <section id="view-models" class="view-section hidden flex-1 overflow-y-auto px-4 py-6 sm:px-6 sm:py-8">
+        <div class="mx-auto max-w-6xl space-y-6">
+          <div class="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+            <div>
+              <p class="text-xs font-semibold uppercase tracking-wider text-indigo-400">Smart Model Recommender</p>
+              <h2 class="mt-1 text-2xl font-bold tracking-tight text-white sm:text-3xl">Pick the right model for your goal &amp; laptop</h2>
+              <p class="mt-1.5 text-sm text-slate-400">
+                Matched live against your profile (<span id="modelsProfileText" class="font-mono text-slate-200">16 GB RAM · 6 GB VRAM · 25 GB free</span>). Click <strong class="text-emerald-300">Use in Chat</strong> to switch instantly.
+              </p>
+            </div>
+            <button type="button" id="modelsEditSpecsBtn" class="inline-flex shrink-0 items-center gap-1.5 rounded-xl border border-hairline bg-surface px-3.5 py-2 text-xs font-semibold text-slate-200 transition hover:bg-elevated">
+              <i data-lucide="sliders-horizontal" class="h-3.5 w-3.5"></i>
+              Update My Specs
+            </button>
+          </div>
+
+          <!-- Filters & Sort -->
+          <div class="flex flex-col gap-3 rounded-2xl border border-hairline bg-surface p-3.5 sm:flex-row sm:items-center sm:justify-between">
+            <div class="flex flex-wrap gap-1.5">
+              <button type="button" data-task="all" class="task-filter-btn pill-active rounded-lg border border-transparent px-3 py-1.5 text-xs font-semibold transition">All Tasks</button>
+              <button type="button" data-task="Coding" class="task-filter-btn rounded-lg border border-transparent px-3 py-1.5 text-xs font-semibold text-slate-400 transition hover:text-white">Coding</button>
+              <button type="button" data-task="Thinking" class="task-filter-btn rounded-lg border border-transparent px-3 py-1.5 text-xs font-semibold text-slate-400 transition hover:text-white">Thinking</button>
+              <button type="button" data-task="General" class="task-filter-btn rounded-lg border border-transparent px-3 py-1.5 text-xs font-semibold text-slate-400 transition hover:text-white">General / Fast</button>
+            </div>
+
+            <div class="flex flex-wrap items-center gap-3">
+              <label class="inline-flex cursor-pointer items-center gap-2 text-xs text-slate-300">
+                <input id="onlyCompatToggle" type="checkbox" class="h-3.5 w-3.5 rounded accent-emerald-400" />
+                Only compatible
+              </label>
+              <select id="modelSortSelect" class="rounded-lg border border-hairline bg-canvas px-2.5 py-1.5 text-xs text-slate-200 outline-none">
+                <option value="fit">Sort: Best Fit First</option>
+                <option value="size">Sort: Smallest Download</option>
+                <option value="power">Sort: Highest Capability</option>
+              </select>
+            </div>
+          </div>
+
+          <!-- Model Grid -->
+          <div id="modelGrid" class="grid gap-4 md:grid-cols-2 xl:grid-cols-3"></div>
+          <p class="text-[11px] text-slate-500">
+            Note: Download sizes and RAM/VRAM requirements are estimated guidelines for typical quantized (`Q4_K_M`) GGUF or FP16 (`deepseek-coder-1.3b-instruct` ~2.6 GB) local inference. Actual usage varies by context length and runtime (Ollama / llama.cpp / Transformers).
+          </p>
+        </div>
+      </section>
+
+    </div>
+  </div>
+
+  <!-- Toast Container -->
+  <div id="toastContainer" class="pointer-events-none fixed bottom-5 right-5 z-50 flex flex-col gap-2"></div>
+
+  <script>
+    (function () {
+      const MODELS = [
+        {
+          id: 'deepseek-coder-1.3b',
+          name: 'DeepSeek-Coder 1.3B',
+          category: 'Coding',
+          badge: 'Repo Default',
+          params: '1.3B',
+          diskGB: 2.6,
+          minRamGB: 6,
+          recVramGB: 4,
+          power: 55,
+          quant: 'FP16 (HF)',
+          cmd: 'huggingface-cli download deepseek-ai/deepseek-coder-1.3b-instruct',
+          desc: 'Lightweight specialized Python & code generation model already wired into your current Secure-Offline-Coding-Assistant repo.'
+        },
+        {
+          id: 'qwen2.5-coder-1.5b',
+          name: 'Qwen2.5-Coder 1.5B',
+          category: 'Coding',
+          badge: 'Fastest Coder',
+          params: '1.5B',
+          diskGB: 1.0,
+          minRamGB: 4,
+          recVramGB: 2,
+          power: 62,
+          quant: 'Q4_K_M',
+          cmd: 'ollama run qwen2.5-coder:1.5b',
+          desc: 'Ultra-light modern coding model that runs fast even on CPU-only student laptops with 8 GB RAM.'
+        },
+        {
+          id: 'qwen2.5-coder-7b',
+          name: 'Qwen2.5-Coder 7B',
+          category: 'Coding',
+          badge: 'Best 16GB Pick',
+          params: '7B',
+          diskGB: 4.7,
+          minRamGB: 12,
+          recVramGB: 6,
+          power: 86,
+          quant: 'Q4_K_M',
+          cmd: 'ollama run qwen2.5-coder:7b',
+          desc: 'Strong multi-language coding, debugging, and refactoring — ideal sweet spot for 16 GB laptops with a 6 GB GPU.'
+        },
+        {
+          id: 'deepseek-r1-1.5b',
+          name: 'DeepSeek-R1 Distill 1.5B',
+          category: 'Thinking',
+          badge: 'Light Reasoning',
+          params: '1.5B',
+          diskGB: 1.1,
+          minRamGB: 4,
+          recVramGB: 2,
+          power: 60,
+          quant: 'Q4_K_M',
+          cmd: 'ollama run deepseek-r1:1.5b',
+          desc: 'Step-by-step chain-of-thought reasoning distilled into a tiny download for math, logic, and DSA dry runs.'
+        },
+        {
+          id: 'deepseek-r1-7b',
+          name: 'DeepSeek-R1 Distill 7B',
+          category: 'Thinking',
+          badge: 'Top Thinker',
+          params: '7B',
+          diskGB: 4.7,
+          minRamGB: 12,
+          recVramGB: 6,
+          power: 85,
+          quant: 'Q4_K_M',
+          cmd: 'ollama run deepseek-r1:7b',
+          desc: 'Balances deep thinking steps with practical laptop memory limits — great for algorithm walkthroughs and architecture planning.'
+        },
+        {
+          id: 'deepseek-r1-8b',
+          name: 'DeepSeek-R1 Distill 8B',
+          category: 'Thinking',
+          badge: 'High Accuracy',
+          params: '8B',
+          diskGB: 4.9,
+          minRamGB: 16,
+          recVramGB: 8,
+          power: 88,
+          quant: 'Q4_K_M',
+          cmd: 'ollama run deepseek-r1:8b',
+          desc: 'Llama-based reasoning distill delivering sharper step-by-step explanations when you have 8 GB+ VRAM or Apple Silicon.'
+        },
+        {
+          id: 'llama-3.2-1b',
+          name: 'Llama 3.2 1B Instruct',
+          category: 'General',
+          badge: 'Ultra Light',
+          params: '1B',
+          diskGB: 1.3,
+          minRamGB: 4,
+          recVramGB: 2,
+          power: 50,
+          quant: 'Q8_0 / Q4',
+          cmd: 'ollama run llama3.2:1b',
+          desc: 'Instant responses on almost any laptop. Handy for quick PDF summaries, rewrites, and everyday Q&A offline.'
+        },
+        {
+          id: 'llama-3.2-3b',
+          name: 'Llama 3.2 3B Instruct',
+          category: 'General',
+          badge: 'Everyday Driver',
+          params: '3B',
+          diskGB: 2.0,
+          minRamGB: 8,
+          recVramGB: 4,
+          power: 70,
+          quant: 'Q4_K_M',
+          cmd: 'ollama run llama3.2:3b',
+          desc: 'Crisp, fast general assistant that fits comfortably on 8 GB RAM machines while still handling code and PDF reading well.'
+        },
+        {
+          id: 'phi-3.5-mini',
+          name: 'Phi-3.5 Mini 3.8B',
+          category: 'General',
+          badge: 'Smart Compact',
+          params: '3.8B',
+          diskGB: 2.4,
+          minRamGB: 8,
+          recVramGB: 4,
+          power: 76,
+          quant: 'Q4_K_M',
+          cmd: 'ollama run phi3.5:3.8b',
+          desc: 'Packs strong reasoning and summarization into a compact 2.4 GB footprint — great for studying PDF notes offline.'
+        },
+        {
+          id: 'qwen2.5-coder-14b',
+          name: 'Qwen2.5-Coder 14B',
+          category: 'Coding',
+          badge: 'Powerhouse',
+          params: '14B',
+          diskGB: 9.0,
+          minRamGB: 24,
+          recVramGB: 12,
+          power: 96,
+          quant: 'Q4_K_M',
+          cmd: 'ollama run qwen2.5-coder:14b',
+          desc: 'Desktop-grade code generation and debugging for workstations with 24–32 GB RAM or 12 GB+ dedicated GPU VRAM.'
+        }
+      ];
+
+      const OS_GUIDES = {
+        windows: {
+          steps: [
+            { title: '1. Check RAM & Free Disk Space', text: 'Press <b>Ctrl + Shift + Esc</b> to open Task Manager → click <b>Performance → Memory</b> for total RAM. Open <b>File Explorer → This PC</b> to see free disk space.' },
+            { title: '2. Check GPU & Dedicated VRAM', text: 'In Task Manager → <b>Performance → GPU 0 / GPU 1</b>, look at <b>Dedicated GPU memory</b>. If you see only Intel/AMD integrated graphics, pick <i>No Dedicated GPU</i>.' }
+          ],
+          cmdTitle: 'Quick PowerShell / CMD Check',
+          cmd: `systeminfo | findstr /C:"Total Physical Memory"\nnvidia-smi\nwmic logicaldisk get caption,freespace,size`
+        },
+        mac: {
+          steps: [
+            { title: '1. Check Chip & Unified Memory (RAM)', text: 'Click the <b>Apple menu () → About This Mac</b>. Look at <b>Chip</b> (M1/M2/M3/M4 or Intel) and <b>Memory</b> (e.g., 16 GB).' },
+            { title: '2. Check Available Storage', text: 'Open <b>System Settings → General → Storage</b> to confirm how many GB are free for local model downloads.' }
+          ],
+          cmdTitle: 'Quick Terminal Check',
+          cmd: `sysctl -n hw.memsize | awk '{print $1/1073741824 " GB RAM"}'\nsystem_profiler SPHardwareDataType | grep "Chip"\ndf -h /`
+        },
+        linux: {
+          steps: [
+            { title: '1. Check RAM & Disk Space', text: 'Open your System Monitor or run <b>free -h</b> for total RAM and <b>df -h /</b> for free storage on your root partition.' },
+            { title: '2. Check NVIDIA GPU / VRAM', text: 'Run <b>nvidia-smi</b> in terminal to see GPU model and VRAM. If you get <i>command not found</i>, check <b>lspci | grep -i vga</b>.' }
+          ],
+          cmdTitle: 'Quick Bash Check',
+          cmd: `free -h\nnvidia-smi\ndf -h /`
+        }
+      };
+
+      // Persisted state
+      const DEFAULT_STATE = {
+        view: 'chat',
+        activeModelId: 'deepseek-coder-1.3b',
+        specs: { os: 'windows', ram: 16, vram: '6', disk: 25 },
+        taskFilter: 'all',
+        onlyCompat: false,
+        sortBy: 'fit',
+        guideOs: 'windows',
+        activeChatId: null,
+        chats: []
+      };
+
+      function loadState() {
+        try {
+          const raw = localStorage.getItem('offline_ai_studio_v1');
+          if (raw) {
+            const parsed = JSON.parse(raw);
+            return Object.assign({}, DEFAULT_STATE, parsed, {
+              specs: Object.assign({}, DEFAULT_STATE.specs, parsed.specs || {})
+            });
+          }
+        } catch (e) {}
+        return JSON.parse(JSON.stringify(DEFAULT_STATE));
+      }
+
+      let state = loadState();
+      let attachedPdf = null;
+      let streamTimer = null;
+
+      function saveState() {
+        try {
+          localStorage.setItem('offline_ai_studio_v1', JSON.stringify({
+            activeModelId: state.activeModelId,
+            specs: state.specs,
+            chats: state.chats.slice(0, 20),
+            activeChatId: state.activeChatId
+          }));
+        } catch (e) {}
+      }
+
+      function showToast(msg) {
+        const container = document.getElementById('toastContainer');
+        const el = document.createElement('div');
+        el.className = 'toast-in pointer-events-auto rounded-xl border border-emerald-400/35 bg-elevated px-4 py-2 text-xs font-medium text-white shadow-2xl';
+        el.textContent = msg;
+        container.appendChild(el);
+        setTimeout(() => {
+          el.style.opacity = '0';
+          el.style.transition = 'opacity 0.2s ease';
+          setTimeout(() => el.remove(), 220);
+        }, 2100);
+      }
+
+      function copyText(text, label) {
+        const fallback = () => {
+          const ta = document.createElement('textarea');
+          ta.value = text;
+          ta.style.position = 'fixed';
+          ta.style.opacity = '0';
+          document.body.appendChild(ta);
+          ta.select();
+          try { document.execCommand('copy'); showToast(label || 'Copied!'); }
+          catch (e) { showToast('Copy failed'); }
+          ta.remove();
+        };
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(text).then(() => showToast(label || 'Copied!')).catch(fallback);
+        } else {
+          fallback();
+        }
+      }
+
+      // Evaluate compatibility
+      function evaluateModelFit(model) {
+        const ram = Number(state.specs.ram);
+        const disk = Number(state.specs.disk);
+        const vramRaw = state.specs.vram;
+        const isApple = vramRaw === 'unified';
+        const vram = isApple ? ram * 0.72 : Number(vramRaw);
+
+        if (disk < model.diskGB) {
+          return { status: 'heavy', label: 'Low Disk', reason: `Needs ${model.diskGB} GB free disk`, rank: 3, dot: 'bg-rose-400', badgeClass: 'border-rose-400/30 bg-rose-500/15 text-rose-300' };
+        }
+        if (ram < model.minRamGB) {
+          return { status: 'heavy', label: 'Too Heavy', reason: `Needs ${model.minRamGB} GB+ RAM`, rank: 3, dot: 'bg-rose-400', badgeClass: 'border-rose-400/30 bg-rose-500/15 text-rose-300' };
+        }
+        if (vram >= model.recVramGB && ram >= model.minRamGB) {
+          return { status: 'smooth', label: 'Runs Smoothly', reason: isApple ? 'Unified memory fit' : 'GPU accelerated fit', rank: 1, dot: 'bg-emerald-400', badgeClass: 'border-emerald-400/30 bg-emerald-500/15 text-emerald-300' };
+        }
+        return { status: 'tight', label: 'Tight / CPU-Slow', reason: vram === 0 ? 'CPU mode (slower)' : `Rec. ${model.recVramGB} GB VRAM`, rank: 2, dot: 'bg-amber-400', badgeClass: 'border-amber-400/30 bg-amber-500/15 text-amber-300' };
+      }
+
+      function getActiveModel() {
+        return MODELS.find(m => m.id === state.activeModelId) || MODELS[0];
+      }
+
+      function escapeHtml(str) {
+        return String(str)
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;');
+      }
+
+      function renderMarkdownLite(text) {
+        const parts = text.split(/(```[\s\S]*?```)/g);
+        return parts.map(part => {
+          if (part.startsWith('```') && part.endsWith('```')) {
+            const inner = part.slice(3, -3);
+            const firstNl = inner.indexOf('\n');
+            const lang = firstNl > -1 ? inner.slice(0, firstNl).trim() || 'code' : 'code';
+            const code = firstNl > -1 ? inner.slice(firstNl + 1) : inner;
+            const safeCode = escapeHtml(code);
+            return `
+              <div class="code-shell my-3 overflow-hidden rounded-xl">
+                <div class="flex items-center justify-between border-b border-hairline bg-white/[0.03] px-3 py-1.5 text-[11px]">
+                  <span class="font-mono text-slate-400">${escapeHtml(lang)}</span>
+                  <button type="button" class="copy-code-btn inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-slate-300 transition hover:bg-white/10 hover:text-white">
+                    <i data-lucide="copy" class="h-3 w-3"></i>
+                    Copy
+                  </button>
+                </div>
+                <pre class="overflow-x-auto p-3.5 font-mono text-xs leading-relaxed text-emerald-100"><code>${safeCode}</code></pre>
+              </div>`;
+          }
+          // Inline bold & inline code
+          let html = escapeHtml(part)
+            .replace(/\*\*(.+?)\*\*/g, '<strong class="font-semibold text-white">$1</strong>')
+            .replace(/`([^`]+)`/g, '<code class="rounded bg-white/10 px-1.5 py-0.5 font-mono text-[12px] text-emerald-200">$1</code>')
+            .replace(/\n/g, '<br/>');
+          return `<div class="leading-relaxed">${html}</div>`;
+        }).join('');
+      }
+
+      function generateLocalPreviewReply(query, model, pdf) {
+        const q = query.toLowerCase();
+        let thought = null;
+        if (model.category === 'Thinking') {
+          thought = `1. Identified request intent: ${pdf ? 'local PDF question answering' : 'technical explanation / code generation'}.\n2. Selected structured response format suited for ${model.name}.\n3. Verified edge cases and kept code concise for offline execution.`;
+        }
+
+        if (pdf) {
+          return {
+            thought,
+            content: `Reading **${pdf.name}** (${pdf.meta}) using local preview RAG:\n\n- **Matched Context:** Extracted key definitions and main headings locally with zero cloud upload.\n- **Answer Preview:** Based on your prompt *"${query}"*, your offline backend (` + '`PyMuPDF` + `sentence-transformers` + `FAISS`' + `) embeds each chunk locally and injects the top-3 relevant passages straight into **${model.name}**.\n\n\`\`\`python\n# Local offline RAG flow (V3 backend)\nchunks = split_pdf("${pdf.name}", chunk_size=500, overlap=50)\nhits = vector_store.similarity_search("${query.replace(/"/g, '\\"').slice(0, 60)}", k=3)\nresponse = local_llm.invoke(build_prompt(hits, question))\n\`\`\``
+          };
+        }
+
+        if (q.includes('fastapi') || q.includes('endpoint') || q.includes('pydantic')) {
+          return {
+            thought,
+            content: `Here's a clean **FastAPI** endpoint with Pydantic validation generated in preview mode by **${model.name}**:\n\n\`\`\`python\nfrom fastapi import FastAPI, HTTPException\nfrom pydantic import BaseModel, Field\n\napp = FastAPI()\n\nclass ChatRequest(BaseModel):\n    prompt: str = Field(..., min_length=1, max_length=4000)\n    model: str = "${model.id}"\n\n@app.post("/chat")\nasync def chat(req: ChatRequest):\n    if not req.prompt.strip():\n        raise HTTPException(status_code=400, detail="Prompt cannot be empty")\n    return {"model": req.model, "reply": f"Local response to: {req.prompt}"}\n\`\`\`\n\nRun it locally with \`uvicorn main:app --reload\` — zero API keys needed.`
+          };
+        }
+
+        if (q.includes('binary search') || q.includes('log n')) {
+          return {
+            thought,
+            content: `**Binary Search runs in O(log n)** because each comparison cuts the remaining search range in half:\n\n- Start with \`low = 0\`, \`high = n - 1\`\n- After 1 step: \`n / 2\` elements left\n- After 2 steps: \`n / 4\` elements left\n- After \`k\` steps: \`n / 2^k = 1\` → **\`k = log₂(n)\`**\n\n\`\`\`python\ndef binary_search(arr, target):\n    lo, hi = 0, len(arr) - 1\n    while lo <= hi:\n        mid = (lo + hi) // 2\n        if arr[mid] == target:\n            return mid\n        elif arr[mid] < target:\n            lo = mid + 1\n        else:\n            hi = mid - 1\n    return -1\n\`\`\`\n\nSo for **1,000,000** sorted items, it takes at most **20 comparisons**.`
+          };
+        }
+
+        if (q.includes('remove') || q.includes('loop') || q.includes('skip') || q.includes('debug')) {
+          return {
+            thought,
+            content: `Calling \`items.remove(x)\` **while iterating over \`items\`** shifts subsequent indices left, so Python skips the next element.\n\nUse a **list comprehension** (or iterate over a copy \`items[:]\`) instead:\n\n\`\`\`python\n# Buggy: skips items after removal\n# for x in items:\n#     if x < 0: items.remove(x)\n\n# Clean fix\nitems = [x for x in items if x >= 0]\n\`\`\`\n\nThat runs in **O(n)** instead of **O(n²)** and never skips elements.`
+          };
+        }
+
+        return {
+          thought,
+          content: `**${model.name}** (*${model.category} · ${model.quant}*) preview reply:\n\nYour prompt *"${query}"* is ready for local inference via \`${model.cmd}\`.\n\n\`\`\`python\n# Example local call pattern\nreply = assistant.ask(\n    prompt="${query.replace(/"/g, '\\"').slice(0, 80)}",\n    history=session_history  # true multi-turn context!\n)\nprint(reply)\n\`\`\`\n\nConnect this UI to your local FastAPI / Ollama server to swap out preview responses for live GPU/CPU tokens.`
+        };
+      }
+
+      // Navigation
+      function switchView(viewName) {
+        state.view = viewName;
+        document.querySelectorAll('.view-section').forEach(s => s.classList.add('hidden'));
+        const active = document.getElementById(`view-${viewName}`);
+        if (active) active.classList.remove('hidden');
+
+        document.querySelectorAll('.nav-btn').forEach(btn => {
+          const isMatch = btn.getAttribute('data-view') === viewName;
+          btn.classList.toggle('nav-item-active', isMatch);
+          if (!isMatch) btn.classList.add('text-slate-300');
+          else btn.classList.remove('text-slate-300');
+        });
+
+        closeMobileSidebar();
+        if (viewName === 'device') renderDeviceSection();
+        if (viewName === 'models') renderModelsSection();
+      }
+
+      function closeMobileSidebar() {
+        document.getElementById('sidebar').classList.add('-translate-x-full');
+        document.getElementById('sidebarOverlay').classList.add('hidden');
+      }
+
+      function openMobileSidebar() {
+        document.getElementById('sidebar').classList.remove('-translate-x-full');
+        document.getElementById('sidebarOverlay').classList.remove('hidden');
+      }
+
+      // Header & Sidebar Sync
+      function syncProfileDisplays() {
+        const model = getActiveModel();
+        const fit = evaluateModelFit(model);
+        const vramLabel = state.specs.vram === 'unified'
+          ? 'Apple Unified'
+          : (state.specs.vram === '0' ? 'CPU Only' : `${state.specs.vram} GB VRAM`);
+        const osLabel = state.specs.os === 'mac' ? 'macOS' : (state.specs.os === 'linux' ? 'Linux' : 'Windows');
+
+        document.getElementById('topModelDot').className = `h-2 w-2 shrink-0 rounded-full ${fit.dot}`;
+        document.getElementById('topModelName').textContent = model.name;
+        document.getElementById('topModelCat').textContent = model.category;
+        document.getElementById('welcomeModelName').textContent = model.name;
+
+        document.getElementById('sidebarSpecsSummary').textContent = `${state.specs.ram} GB RAM · ${vramLabel}`;
+        document.getElementById('sidebarSpecsSub').textContent = `${osLabel} · ${state.specs.disk} GB free disk`;
+        document.getElementById('modelsProfileText').textContent = `${state.specs.ram} GB RAM · ${vramLabel} · ${state.specs.disk} GB free`;
+
+        const smooth = MODELS.filter(m => evaluateModelFit(m).status === 'smooth').length;
+        const tight = MODELS.filter(m => evaluateModelFit(m).status === 'tight').length;
+        document.getElementById('sidebarCompatCount').textContent = `${smooth + tight}/${MODELS.length}`;
+        document.getElementById('sidebarDeviceDot').className = `h-2 w-2 rounded-full ${smooth > 0 ? 'bg-emerald-400' : (tight > 0 ? 'bg-amber-400' : 'bg-rose-400')}`;
+
+        // Dropdown menu items
+        const ddList = document.getElementById('dropdownModelList');
+        ddList.innerHTML = MODELS.map(m => {
+          const f = evaluateModelFit(m);
+          const isSel = m.id === model.id;
+          return `
+            <button type="button" data-select-model="${m.id}"
+                    class="flex w-full items-center justify-between gap-2 rounded-xl px-3 py-2 text-left transition ${isSel ? 'bg-emerald-500/12 text-white' : 'text-slate-300 hover:bg-white/5'}">
+              <div class="min-w-0">
+                <div class="flex items-center gap-1.5">
+                  <span class="h-1.5 w-1.5 shrink-0 rounded-full ${f.dot}"></span>
+                  <span class="truncate text-xs font-semibold">${m.name}</span>
+                </div>
+                <div class="mt-0.5 text-[10px] text-slate-400">${m.category} · ${m.diskGB} GB · ${f.label}</div>
+              </div>
+              ${isSel ? '<i data-lucide="check" class="h-3.5 w-3.5 shrink-0 text-emerald-400"></i>' : ''}
+            </button>`;
+        }).join('');
+
+        ddList.querySelectorAll('[data-select-model]').forEach(btn => {
+          btn.addEventListener('click', () => {
+            state.activeModelId = btn.getAttribute('data-select-model');
+            saveState();
+            syncProfileDisplays();
+            document.getElementById('modelDropdownMenu').classList.add('hidden');
+            showToast(`Switched to ${getActiveModel().name}`);
+          });
+        });
+
+        if (window.lucide) window.lucide.createIcons();
+      }
+
+      // Chat Management
+      function getActiveChat() {
+        return state.chats.find(c => c.id === state.activeChatId) || null;
+      }
+
+      function createNewChat() {
+        stopStreaming();
+        state.activeChatId = null;
+        renderChatHistory();
+        renderMessages();
+        switchView('chat');
+        document.getElementById('chatInput').focus();
+      }
+
+      function renderChatHistory() {
+        const list = document.getElementById('chatHistoryList');
+        if (!state.chats.length) {
+          list.innerHTML = '<div class="px-2 py-3 text-[11px] text-slate-500">No saved chats yet. Ask a coding question to start!</div>';
+          return;
+        }
+        list.innerHTML = state.chats.map(c => {
+          const isAct = c.id === state.activeChatId;
+          return `
+            <div class="group flex items-center gap-1 rounded-lg px-2 py-1.5 transition ${isAct ? 'bg-elevated text-white' : 'text-slate-400 hover:bg-white/5 hover:text-slate-200'}">
+              <button type="button" data-open-chat="${c.id}" class="flex min-w-0 flex-1 items-center gap-2 text-left text-xs font-medium">
+                <i data-lucide="message-square" class="h-3.5 w-3.5 shrink-0 opacity-70"></i>
+                <span class="truncate">${escapeHtml(c.title)}</span>
+              </button>
+              <button type="button" data-del-chat="${c.id}" aria-label="Delete chat" class="rounded p-1 opacity-0 transition hover:bg-white/10 hover:text-rose-400 group-hover:opacity-100">
+                <i data-lucide="trash-2" class="h-3 w-3"></i>
+              </button>
+            </div>`;
+        }).join('');
+
+        list.querySelectorAll('[data-open-chat]').forEach(btn => {
+          btn.addEventListener('click', () => {
+            stopStreaming();
+            state.activeChatId = btn.getAttribute('data-open-chat');
+            renderChatHistory();
+            renderMessages();
+            switchView('chat');
+          });
+        });
+        list.querySelectorAll('[data-del-chat]').forEach(btn => {
+          btn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            const id = btn.getAttribute('data-del-chat');
+            state.chats = state.chats.filter(c => c.id !== id);
+            if (state.activeChatId === id) state.activeChatId = null;
+            saveState();
+            renderChatHistory();
+            renderMessages();
+          });
+        });
+
+        if (window.lucide) window.lucide.createIcons();
+      }
+
+      function renderMessages() {
+        const chat = getActiveChat();
+        const welcome = document.getElementById('welcomeState');
+        const container = document.getElementById('messagesContainer');
+
+        if (!chat || !chat.messages.length) {
+          welcome.classList.remove('hidden');
+          container.innerHTML = '';
+          return;
+        }
+        welcome.classList.add('hidden');
+
+        container.innerHTML = chat.messages.map((m, idx) => {
+          if (m.role === 'user') {
+            const pdfBadge = m.pdf ? `<div class="mb-1.5 inline-flex items-center gap-1.5 rounded-lg border border-pink-400/25 bg-pink-500/10 px-2 py-0.5 text-[10px] font-medium text-pink-200"><i data-lucide="file-text" class="h-3 w-3"></i>${escapeHtml(m.pdf)}</div>` : '';
+            return `
+              <div class="msg-appear flex justify-end">
+                <div class="max-w-[85%] rounded-2xl rounded-br-md border border-hairline bg-elevated px-4 py-3 text-sm text-slate-100">
+                  ${pdfBadge}
+                  <div class="whitespace-pre-wrap leading-relaxed">${escapeHtml(m.content)}</div>
+                </div>
+              </div>`;
+          }
+          const thoughtHtml = m.thought ? `
+            <details class="mb-2.5 rounded-xl border border-indigo-400/20 bg-indigo-500/[0.06] px-3 py-2 text-xs text-indigo-200">
+              <summary class="cursor-pointer font-medium text-indigo-300">Thought for 1.6s</summary>
+              <div class="mt-2 whitespace-pre-wrap font-mono text-[11px] leading-relaxed text-indigo-200/80">${escapeHtml(m.thought)}</div>
+            </details>` : '';
+
+          return `
+            <div class="msg-appear flex items-start gap-3">
+              <div class="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-emerald-500/25 bg-emerald-500/10 text-emerald-400">
+                <i data-lucide="bot" class="h-4 w-4"></i>
+              </div>
+              <div class="min-w-0 flex-1 space-y-1">
+                <div class="flex items-center gap-2 text-[11px]">
+                  <span class="font-semibold text-white">${escapeHtml(m.modelName || 'OfflineAI')}</span>
+                  <span class="rounded bg-white/5 px-1.5 py-0.5 font-mono text-[9px] text-slate-400">preview</span>
+                </div>
+                ${thoughtHtml}
+                <div id="msg-body-${idx}" class="text-sm text-slate-200">${renderMarkdownLite(m.content)}</div>
+              </div>
+            </div>`;
+        }).join('');
+
+        attachCodeCopyButtons();
+        const sc = document.getElementById('chatScrollArea');
+        sc.scrollTop = sc.scrollHeight;
+        if (window.lucide) window.lucide.createIcons();
+      }
+
+      function attachCodeCopyButtons() {
+        document.querySelectorAll('.copy-code-btn').forEach(btn => {
+          btn.onclick = () => {
+            const pre = btn.closest('.code-shell').querySelector('pre code');
+            if (pre) copyText(pre.textContent, 'Code copied!');
+          };
+        });
+      }
+
+      function stopStreaming() {
+        if (streamTimer) {
+          clearInterval(streamTimer);
+          streamTimer = null;
+        }
+        document.getElementById('stopBtn').classList.add('hidden');
+        document.getElementById('sendBtn').classList.remove('hidden');
+      }
+
+      function sendMessage(customText) {
+        if (streamTimer) return;
+        const input = document.getElementById('chatInput');
+        const text = (customText !== undefined ? customText : input.value).trim();
+        if (!text) return;
+
+        let chat = getActiveChat();
+        if (!chat) {
+          chat = {
+            id: 'chat_' + Date.now(),
+            title: text.slice(0, 34) + (text.length > 34 ? '…' : ''),
+            messages: []
+          };
+          state.chats.unshift(chat);
+          state.activeChatId = chat.id;
+        }
+
+        const currentPdf = attachedPdf;
+        chat.messages.push({ role: 'user', content: text, pdf: currentPdf ? currentPdf.name : null });
+
+        if (customText === undefined) {
+          input.value = '';
+          input.style.height = 'auto';
+        }
+        attachedPdf = null;
+        document.getElementById('pdfAttachmentBar').classList.add('hidden');
+
+        const model = getActiveModel();
+        const reply = generateLocalPreviewReply(text, model, currentPdf);
+
+        const assistantMsg = {
+          role: 'assistant',
+          modelName: model.name,
+          thought: reply.thought,
+          content: ''
+        };
+        chat.messages.push(assistantMsg);
+        saveState();
+        renderChatHistory();
+        renderMessages();
+
+        // Stream typewriter simulation
+        const fullText = reply.content;
+        const msgIdx = chat.messages.length - 1;
+        let cursor = 0;
+        document.getElementById('sendBtn').classList.add('hidden');
+        document.getElementById('stopBtn').classList.remove('hidden');
+
+        streamTimer = setInterval(() => {
+          cursor = Math.min(fullText.length, cursor + Math.floor(Math.random() * 14) + 8);
+          assistantMsg.content = fullText.slice(0, cursor);
+          const bodyEl = document.getElementById(`msg-body-${msgIdx}`);
+          if (bodyEl) {
+            bodyEl.innerHTML = renderMarkdownLite(assistantMsg.content);
+            if (cursor < fullText.length) bodyEl.classList.add('cursor-blink');
+            else bodyEl.classList.remove('cursor-blink');
+          }
+          const sc = document.getElementById('chatScrollArea');
+          sc.scrollTop = sc.scrollHeight;
+
+          if (cursor >= fullText.length) {
+            stopStreaming();
+            attachCodeCopyButtons();
+            if (window.lucide) window.lucide.createIcons();
+            saveState();
+          }
+        }, 28);
+      }
+
+      // Render Device Suitability Checker
+      function renderDeviceSection() {
+        document.querySelectorAll('.os-select-btn').forEach(b => {
+          const match = b.getAttribute('data-os') === state.specs.os;
+          b.classList.toggle('pill-active', match);
+          b.classList.toggle('text-slate-300', !match);
+        });
+        document.querySelectorAll('.ram-btn').forEach(b => {
+          const match = Number(b.getAttribute('data-ram')) === Number(state.specs.ram);
+          b.classList.toggle('pill-active', match);
+          b.classList.toggle('text-slate-300', !match);
+        });
+        document.getElementById('ramValueLabel').textContent = `${state.specs.ram} GB`;
+        document.getElementById('gpuSelect').value = String(state.specs.vram);
+        document.getElementById('diskSlider').value = String(state.specs.disk);
+        document.getElementById('diskValueLabel').textContent = `${state.specs.disk} GB free`;
+
+        const smooth = MODELS.filter(m => evaluateModelFit(m).status === 'smooth').length;
+        const tight = MODELS.filter(m => evaluateModelFit(m).status === 'tight').length;
+        const heavy = MODELS.filter(m => evaluateModelFit(m).status === 'heavy').length;
+
+        document.getElementById('fitSmoothCount').textContent = smooth;
+        document.getElementById('fitTightCount').textContent = tight;
+        document.getElementById('fitHeavyCount').textContent = heavy;
+
+        const badge = document.getElementById('readinessBadge');
+        const title = document.getElementById('readinessTitle');
+        const desc = document.getElementById('readinessDesc');
+
+        if (state.specs.ram >= 24 && (state.specs.vram === 'unified' || Number(state.specs.vram) >= 12) && state.specs.disk >= 12) {
+          badge.className = 'inline-flex items-center gap-1.5 rounded-full border border-emerald-400/30 bg-emerald-500/15 px-3 py-1 text-xs font-semibold text-emerald-300';
+          badge.innerHTML = '<i data-lucide="zap" class="h-3.5 w-3.5"></i> Workstation Tier';
+          title.textContent = 'Ready for 7B–14B models smoothly';
+          desc.textContent = 'Your memory and GPU headroom handle high-capability coding and reasoning models cleanly offline, including Qwen2.5-Coder 14B and DeepSeek-R1 8B.';
+        } else if (state.specs.ram >= 12 && state.specs.disk >= 6) {
+          badge.className = 'inline-flex items-center gap-1.5 rounded-full border border-emerald-400/30 bg-emerald-500/15 px-3 py-1 text-xs font-semibold text-emerald-300';
+          badge.innerHTML = '<i data-lucide="check-circle-2" class="h-3.5 w-3.5"></i> Great for 7B Models';
+          title.textContent = 'Sweet-spot laptop for local coding';
+          desc.textContent = 'You can comfortably run 1.3B–3B models super fast, and 7B quantized models like Qwen2.5-Coder 7B or DeepSeek-R1 7B (faster with 6 GB+ VRAM or Apple Silicon).';
+        } else if (state.specs.ram >= 8 && state.specs.disk >= 3) {
+          badge.className = 'inline-flex items-center gap-1.5 rounded-full border border-amber-400/30 bg-amber-500/15 px-3 py-1 text-xs font-semibold text-amber-300';
+          badge.innerHTML = '<i data-lucide="gauge" class="h-3.5 w-3.5"></i> Lightweight Tier';
+          title.textContent = 'Stick to 1B–3.8B quantized models';
+          desc.textContent = 'Models like Qwen2.5-Coder 1.5B, DeepSeek-R1 1.5B, and Llama 3.2 3B will run well without bogging down your laptop.';
+        } else {
+          badge.className = 'inline-flex items-center gap-1.5 rounded-full border border-rose-400/30 bg-rose-500/15 px-3 py-1 text-xs font-semibold text-rose-300';
+          badge.innerHTML = '<i data-lucide="alert-triangle" class="h-3.5 w-3.5"></i> Tight Hardware / Disk';
+          title.textContent = 'Free up disk or pick ultra-tiny models';
+          desc.textContent = 'With low RAM or under 3 GB free disk, even small coding models will struggle. Free up 5–10 GB storage or try 1B quantized models.';
+        }
+
+        renderOsGuide();
+        if (window.lucide) window.lucide.createIcons();
+      }
+
+      function renderOsGuide() {
+        document.querySelectorAll('.guide-os-tab').forEach(t => {
+          const match = t.getAttribute('data-guide-os') === state.guideOs;
+          t.classList.toggle('pill-active', match);
+          t.classList.toggle('text-slate-400', !match);
+        });
+        const g = OS_GUIDES[state.guideOs];
+        document.getElementById('osGuideContent').innerHTML = `
+          <div class="space-y-3">
+            ${g.steps.map(s => `
+              <div class="rounded-xl border border-hairline bg-canvas/80 p-3.5">
+                <div class="text-xs font-semibold text-white">${s.title}</div>
+                <p class="mt-1 text-xs leading-relaxed text-slate-400">${s.text}</p>
+              </div>`).join('')}
+          </div>
+          <div class="flex flex-col rounded-xl border border-hairline bg-canvas/90 overflow-hidden">
+            <div class="flex items-center justify-between border-b border-hairline bg-white/[0.03] px-3.5 py-2">
+              <span class="font-mono text-[11px] font-medium text-slate-300">${g.cmdTitle}</span>
+              <button type="button" id="copyOsCmdBtn" class="inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[11px] text-emerald-300 hover:bg-white/10">
+                <i data-lucide="copy" class="h-3 w-3"></i>
+                Copy
+              </button>
+            </div>
+            <pre class="flex-1 overflow-x-auto p-3.5 font-mono text-xs leading-relaxed text-emerald-200">${escapeHtml(g.cmd)}</pre>
+          </div>`;
+
+        document.getElementById('copyOsCmdBtn').onclick = () => copyText(g.cmd, 'Terminal command copied!');
+        if (window.lucide) window.lucide.createIcons();
+      }
+
+      // Render Smart Model Picker
+      function renderModelsSection() {
+        document.querySelectorAll('.task-filter-btn').forEach(b => {
+          const match = b.getAttribute('data-task') === state.taskFilter;
+          b.classList.toggle('pill-active', match);
+          b.classList.toggle('text-slate-400', !match);
+        });
+
+        let list = MODELS.map(m => ({ model: m, fit: evaluateModelFit(m) }));
+        if (state.taskFilter !== 'all') {
+          list = list.filter(x => x.model.category === state.taskFilter);
+        }
+        if (state.onlyCompat) {
+          list = list.filter(x => x.fit.status !== 'heavy');
+        }
+
+        if (state.sortBy === 'fit') {
+          list.sort((a, b) => a.fit.rank - b.fit.rank || b.model.power - a.model.power);
+        } else if (state.sortBy === 'size') {
+          list.sort((a, b) => a.model.diskGB - b.model.diskGB);
+        } else {
+          list.sort((a, b) => b.model.power - a.model.power);
+        }
+
+        const grid = document.getElementById('modelGrid');
+        if (!list.length) {
+          grid.innerHTML = '<div class="col-span-full rounded-2xl border border-hairline bg-surface p-8 text-center text-sm text-slate-400">No models match this filter. Uncheck <b>Only compatible</b> or increase your specs in <b>Check My Device</b>.</div>';
+          return;
+        }
+
+        const catColors = {
+          Coding: 'bg-emerald-500/10 text-emerald-300 border-emerald-400/20',
+          Thinking: 'bg-indigo-500/10 text-indigo-300 border-indigo-400/20',
+          General: 'bg-amber-500/10 text-amber-300 border-amber-400/20'
+        };
+
+        grid.innerHTML = list.map(({ model: m, fit }) => {
+          const isSelected = m.id === state.activeModelId;
+          return `
+            <div class="flex flex-col justify-between rounded-2xl border ${isSelected ? 'border-emerald-400/50 bg-elevated/90' : 'border-hairline bg-surface'} p-5 transition hover:border-emerald-400/40">
+              <div>
+                <div class="flex items-start justify-between gap-2">
+                  <span class="rounded-md border px-2 py-0.5 text-[10px] font-semibold ${catColors[m.category] || ''}">${m.category}</span>
+                  <span class="rounded-full border px-2 py-0.5 text-[10px] font-semibold ${fit.badgeClass}">${fit.label}</span>
+                </div>
+                <div class="mt-3 flex items-center justify-between gap-2">
+                  <h3 class="text-base font-bold text-white">${m.name}</h3>
+                  <span class="shrink-0 font-mono text-[10px] text-slate-400">${m.params}</span>
+                </div>
+                <p class="mt-1.5 text-xs leading-relaxed text-slate-400">${m.desc}</p>
+
+                <div class="mt-4 grid grid-cols-3 gap-2 rounded-xl border border-hairline bg-canvas/70 p-2.5 text-center">
+                  <div>
+                    <div class="text-[9px] uppercase tracking-wider text-slate-500">Disk</div>
+                    <div class="font-mono text-xs font-semibold text-white">${m.diskGB} GB</div>
+                  </div>
+                  <div>
+                    <div class="text-[9px] uppercase tracking-wider text-slate-500">Min RAM</div>
+                    <div class="font-mono text-xs font-semibold text-white">${m.minRamGB} GB</div>
+                  </div>
+                  <div>
+                    <div class="text-[9px] uppercase tracking-wider text-slate-500">Rec VRAM</div>
+                    <div class="font-mono text-xs font-semibold text-white">${m.recVramGB} GB</div>
+                  </div>
+                </div>
+              </div>
+
+              <div class="mt-4 flex items-center gap-2">
+                <button type="button" data-use-model="${m.id}"
+                        class="flex-1 rounded-xl ${isSelected ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-400/40' : 'bg-emerald-500 text-slate-950 hover:bg-emerald-400'} py-2 text-xs font-semibold transition">
+                  ${isSelected ? 'Active in Chat' : 'Use in Chat'}
+                </button>
+                <button type="button" data-copy-cmd="${escapeHtml(m.cmd)}" title="Copy install/run command"
+                        class="rounded-xl border border-hairline bg-canvas px-3 py-2 text-xs font-medium text-slate-300 transition hover:bg-white/10 hover:text-white">
+                  <i data-lucide="terminal" class="h-3.5 w-3.5"></i>
+                </button>
+              </div>
+            </div>`;
+        }).join('');
+
+        grid.querySelectorAll('[data-use-model]').forEach(btn => {
+          btn.addEventListener('click', () => {
+            state.activeModelId = btn.getAttribute('data-use-model');
+            saveState();
+            syncProfileDisplays();
+            switchView('chat');
+            showToast(`Loaded ${getActiveModel().name} in Chat`);
+          });
+        });
+
+        grid.querySelectorAll('[data-copy-cmd]').forEach(btn => {
+          btn.addEventListener('click', () => copyText(btn.getAttribute('data-copy-cmd'), 'Run command copied!'));
+        });
+
+        if (window.lucide) window.lucide.createIcons();
+      }
+
+      // Wire everything
+      document.addEventListener('DOMContentLoaded', () => {
+        // Sidebar toggles
+        document.getElementById('openSidebarBtn').addEventListener('click', openMobileSidebar);
+        document.getElementById('closeSidebarBtn').addEventListener('click', closeMobileSidebar);
+        document.getElementById('sidebarOverlay').addEventListener('click', closeMobileSidebar);
+
+        // Nav buttons
+        document.querySelectorAll('.nav-btn').forEach(btn => {
+          btn.addEventListener('click', () => switchView(btn.getAttribute('data-view')));
+        });
+        document.getElementById('newChatBtn').addEventListener('click', createNewChat);
+        document.getElementById('editSpecsFooterBtn').addEventListener('click', () => switchView('device'));
+        document.getElementById('composerCheckDeviceBtn').addEventListener('click', () => switchView('device'));
+        document.getElementById('deviceToModelsBtn').addEventListener('click', () => switchView('models'));
+        document.getElementById('modelsEditSpecsBtn').addEventListener('click', () => switchView('device'));
+
+        document.getElementById('clearAllChatsBtn').addEventListener('click', () => {
+          stopStreaming();
+          state.chats = [];
+          state.activeChatId = null;
+          saveState();
+          renderChatHistory();
+          renderMessages();
+          showToast('Chat history cleared');
+        });
+
+        // Model dropdown
+        const ddBtn = document.getElementById('modelDropdownBtn');
+        const ddMenu = document.getElementById('modelDropdownMenu');
+        ddBtn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          ddMenu.classList.toggle('hidden');
+        });
+        document.getElementById('dropdownGoPicker').addEventListener('click', () => {
+          ddMenu.classList.add('hidden');
+          switchView('models');
+        });
+        document.addEventListener('click', (e) => {
+          if (!ddMenu.contains(e.target) && !ddBtn.contains(e.target)) {
+            ddMenu.classList.add('hidden');
+          }
+        });
+
+        // Chat composer
+        const chatInput = document.getElementById('chatInput');
+        chatInput.addEventListener('input', () => {
+          chatInput.style.height = 'auto';
+          chatInput.style.height = Math.min(160, chatInput.scrollHeight) + 'px';
+        });
+        chatInput.addEventListener('keydown', (e) => {
+          if (e.key === 'Enter' && !e.shiftKey) {
+            e.preventDefault();
+            sendMessage();
+          }
+        });
+        document.getElementById('sendBtn').addEventListener('click', () => sendMessage());
+        document.getElementById('stopBtn').addEventListener('click', stopStreaming);
+
+        // Keyboard shortcut Cmd/Ctrl+K for new chat
+        document.addEventListener('keydown', (e) => {
+          if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+            e.preventDefault();
+            createNewChat();
+          }
+        });
+
+        // Starter cards
+        document.querySelectorAll('.starter-card').forEach(card => {
+          card.addEventListener('click', () => sendMessage(card.getAttribute('data-starter')));
+        });
+        document.getElementById('samplePdfStarter').addEventListener('click', () => {
+          attachedPdf = { name: 'dsa_cheatsheet.pdf', meta: '248 KB · 12 pages · Local RAG ready' };
+          document.getElementById('pdfFileName').textContent = attachedPdf.name;
+          document.getElementById('pdfFileMeta').textContent = attachedPdf.meta;
+          document.getElementById('pdfAttachmentBar').classList.remove('hidden');
+          sendMessage('Summarize the key time complexities and patterns in this attached PDF.');
+        });
+
+        // Real PDF File Attachment
+        const pdfInput = document.getElementById('pdfFileInput');
+        document.getElementById('attachPdfBtn').addEventListener('click', () => pdfInput.click());
+        pdfInput.addEventListener('change', (e) => {
+          const file = e.target.files && e.target.files[0];
+          if (!file) return;
+          const kb = Math.max(1, Math.round(file.size / 1024));
+          attachedPdf = { name: file.name, meta: `${kb > 1024 ? (kb / 1024).toFixed(1) + ' MB' : kb + ' KB'} · Local RAG ready` };
+          document.getElementById('pdfFileName').textContent = attachedPdf.name;
+          document.getElementById('pdfFileMeta').textContent = attachedPdf.meta;
+          document.getElementById('pdfAttachmentBar').classList.remove('hidden');
+          showToast(`Attached ${file.name}`);
+          pdfInput.value = '';
+        });
+        document.getElementById('removePdfBtn').addEventListener('click', () => {
+          attachedPdf = null;
+          document.getElementById('pdfAttachmentBar').classList.add('hidden');
+        });
+
+        // Device Checker inputs
+        document.querySelectorAll('.os-select-btn').forEach(btn => {
+          btn.addEventListener('click', () => {
+            state.specs.os = btn.getAttribute('data-os');
+            state.guideOs = state.specs.os;
+            saveState();
+            syncProfileDisplays();
+            renderDeviceSection();
+          });
+        });
+        document.querySelectorAll('.ram-btn').forEach(btn => {
+          btn.addEventListener('click', () => {
+            state.specs.ram = Number(btn.getAttribute('data-ram'));
+            saveState();
+            syncProfileDisplays();
+            renderDeviceSection();
+          });
+        });
+        document.getElementById('gpuSelect').addEventListener('change', (e) => {
+          state.specs.vram = e.target.value;
+          saveState();
+          syncProfileDisplays();
+          renderDeviceSection();
+        });
+        document.getElementById('diskSlider').addEventListener('input', (e) => {
+          state.specs.disk = Number(e.target.value);
+          saveState();
+          syncProfileDisplays();
+          renderDeviceSection();
+        });
+        document.querySelectorAll('.guide-os-tab').forEach(tab => {
+          tab.addEventListener('click', () => {
+            state.guideOs = tab.getAttribute('data-guide-os');
+            renderOsGuide();
+          });
+        });
+
+        // Model Picker filters
+        document.querySelectorAll('.task-filter-btn').forEach(btn => {
+          btn.addEventListener('click', () => {
+            state.taskFilter = btn.getAttribute('data-task');
+            renderModelsSection();
+          });
+        });
+        document.getElementById('onlyCompatToggle').addEventListener('change', (e) => {
+          state.onlyCompat = e.target.checked;
+          renderModelsSection();
+        });
+        document.getElementById('modelSortSelect').addEventListener('change', (e) => {
+          state.sortBy = e.target.value;
+          renderModelsSection();
+        });
+
+        // Initial render
+        syncProfileDisplays();
+        renderChatHistory();
+        renderMessages();
+        renderDeviceSection();
+        renderModelsSection();
+        if (window.lucide) window.lucide.createIcons();
+      });
+    })();
+  </script>
+</body>
+</html>
